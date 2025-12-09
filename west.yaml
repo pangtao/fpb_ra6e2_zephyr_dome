@@ -1,0 +1,25 @@
+manifest:
+  remotes:
+    # 定义一个名为 "zephyrproject" 的远程源，这是所有官方仓库的基础 URL
+    - name: zephyrproject
+      url-base: https://github.com/zephyrproject-rtos
+
+  projects:
+    # 第一个项目：Zephyr RTOS 本身
+    - name: zephyr
+      remote: zephyrproject         # 使用上面定义的远程源
+      repo-path: zephyr             # 仓库路径是 url-base + repo-path
+      revision: v4.3.0              # !!! 锁定一个具体的、稳定的版本
+      import:
+        # 从 zephyr/west.yml 中导入它自己的核心依赖
+        # 但我们使用 name-allowlist 进行过滤，只取我们需要的
+        name-allowlist:
+          - cmsis                   # ARM CMSIS 核心库
+          - cmsis-6                   # ARM CMSIS 核心库
+          - hal_renesas               # 假设我们用 瑞萨 芯片
+          - mcuboot                 # 启动加载程序 (可选，但很常用)
+
+  self:
+    # 告诉 West，这个清单文件所在的仓库本身也需要被管理
+    # 它将被放置在工作区的 'app' 目录下
+    path: app
