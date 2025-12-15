@@ -1,0 +1,35 @@
+/* app.overlay */
+#include <zephyr/dt-bindings/pwm/pwm.h>
+
+/ {
+    aliases {
+        /* 
+         * 将 main.c 中使用的 pwm-led0 映射到我们定义的 pwm_fan_node 
+         * 将 main.c 中使用的 sw0 映射到板载按键 button0 (在原 DTS 中已定义)
+         */
+        pwm-led0 = &pwm_fan_node;
+        sw0 = &button0;
+    };
+
+    pwmleds {
+        compatible = "pwm-leds";
+        
+        pwm_fan_node: pwm_fan_node {
+            /* 
+             * 使用 &pwm1 (GPT1定时器)
+             * 通道 1 (对应 P408 / GTIOC1B)
+             * 初始周期 20ms
+             * 极性 Normal
+             */
+            pwms = <&pwm1 1 PWM_MSEC(20) PWM_POLARITY_NORMAL>;
+        };
+    };
+};
+
+/* 
+ * 确保 pwm1 处于启用状态 
+ * (原 DTS 中已启用，这里再次确认以防万一)
+ */
+&pwm1 {
+    status = "okay";
+};

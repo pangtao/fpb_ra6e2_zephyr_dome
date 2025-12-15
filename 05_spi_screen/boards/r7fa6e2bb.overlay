@@ -1,0 +1,70 @@
+/*
+ * SSD1306 SPI Overlay for Renesas FPB-RA6E2
+ * SCK:  P111 -> Function 5 (SPI0 RSPCK)
+ * MOSI: P110 -> Function 5 (SPI0 MOSI)
+ * D/C:  P109 (GPIO)
+ * CS:   P301 (GPIO)
+ * RES:  P208 (GPIO)
+ */
+
+#include <zephyr/dt-bindings/gpio/gpio.h>
+
+/* 注意：必须使用 ra-pinctrl.h */
+#include <zephyr/dt-bindings/pinctrl/renesas/pinctrl-ra.h>
+
+
+
+/ {
+	chosen {
+		zephyr,display = &ssd1306_spi;
+	};
+};
+
+/* 强制开启 IO 口 */
+&ioport1 { status = "okay"; };
+&ioport2 { status = "okay"; };
+&ioport3 { status = "okay"; };
+
+/* 
+ * [重要] 定义一个新的 Pin 组，只包含 MOSI(P110) 和 SCK(P111)
+ * 绝对不要包含 P109，因为我们要用它做 GPIO (D/C)
+ */
+&pinctrl {
+	spi0_new_custom: spi0_new_custom {
+		group1 {
+						/* MISO MOSI RSPCK SSL */
+            psels = <RA_PSEL(RA_PSEL_SPI, 1, 9)>,				 
+				<RA_PSEL(RA_PSEL_SPI, 1, 11)>;				 
+			drive-strength = "high";
+		};
+	};
+};
+
+/* 覆盖 spi0 节点 */
+&spi0 {
+	status = "okay";
+	
+	/* 使用我们新定义的引脚配置，替换掉包含 P109 的默认配置 */
+	pinctrl-0 = <&spi0_new_custom>;
+	pinctrl-names = "default";
+	
+	cs-gpios = <&ioport3 1 GPIO_ACTIVE_LOW>;
+
+	ssd1306_spi: ssd1306@0 {
+		compatible = "solomon,ssd1306fb";
+		reg = <0>;
+		spi-max-frequency = <100000>; /* 先降频测试 */
+		width = <128>;
+		height = <64>;
+		segment-offset = <0>;
+		page-offset = <0>;
+		display-offset = <0>;
+		multiplex-ratio = <63>;
+		segment-remap;
+		com-invdir;
+		prechargep = <0x22>;
+		
+		data-cmd-gpios = <&ioport1 10 GPIO_ACTIVE_HIGH>;
+		reset-gpios = <&ioport2 8 GPIO_ACTIVE_LOW>;
+	};
+};

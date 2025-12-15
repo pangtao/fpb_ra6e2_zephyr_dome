@@ -1,0 +1,33 @@
+/* app.overlay */
+#include <zephyr/dt-bindings/pwm/pwm.h>
+
+/ {
+    aliases {
+        /* 将 sample 代码查找的别名指向 P408 节点 */
+        pwm-led0 = &pwm_led_p408;
+    };
+
+    pwmleds {
+        compatible = "pwm-leds";
+        
+        pwm_led_p408: pwm_led_p408 {
+            /* 
+             * 配置说明：
+             * &pwm1 : 使用 GPT1 定时器 (已在 .dtsi 中定义)
+             * 1     : 通道 1 (GTIOC1B) 对应 P408
+             *         (注：通道 0 对应 P409)
+             * 20ms  : 初始周期
+             */
+            pwms = <&pwm1 1 PWM_MSEC(20) PWM_POLARITY_NORMAL>;
+        };
+    };
+};
+
+/* 启用 PWM1 硬件 */
+&pwm1 {
+    /* 
+     * 在你最初提供的 pinctrl 信息中，pwm1_default 已经包含了 P408 (RA_PSEL_GPT1, 4, 8)
+     * 所以这里只需要将状态设为 "okay" 即可。
+     */
+    status = "okay";
+};

@@ -15,7 +15,7 @@ manifest:
         # 但我们使用 name-allowlist 进行过滤，只取我们需要的
         name-allowlist:
           - cmsis                   # ARM CMSIS 核心库
-          - cmsis-6                   # ARM CMSIS 核心库
+          - cmsis_6                   # ARM CMSIS 核心库
           - hal_renesas               # 假设我们用 瑞萨 芯片
           - mcuboot                 # 启动加载程序 (可选，但很常用)
 
