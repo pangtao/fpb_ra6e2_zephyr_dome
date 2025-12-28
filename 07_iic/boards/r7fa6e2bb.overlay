@@ -1,0 +1,137 @@
+#include <zephyr/dt-bindings/gpio/gpio.h>
+#include <zephyr/dt-bindings/pinctrl/renesas/pinctrl-ra.h>
+#include <zephyr/dt-bindings/clock/ra_clock.h>
+
+/ {
+    chosen {
+        zephyr,display = &ssd1306_spi;
+    };
+    
+    aliases {
+        /* 将 I3C 作为传感器总线别名 */
+        sensor-i2c = &i3c0;
+    };
+
+    soc {
+        /* 手动在 soc 节点下补全 ra6-cm33-common.dtsi 缺失的 i3c 节点 */
+        i3c0: i3c@4011f000 {
+            compatible = "renesas,ra-i3c";
+            reg = <0x4011f000 0x400>;
+            
+            #address-cells = <3>;
+            #size-cells = <0>;
+            
+            channel = <0>;
+            status = "okay";
+            
+            pinctrl-0 = <&i3c0_default>;
+            pinctrl-names = "default";
+
+            /* 
+             * 【关键修改】中断槽位配置
+             * 避开 PWM1 的 63, 64 槽位。使用 65-70 槽位。
+             * 槽位号 0-95 在 RA6E2 上是安全的物理中断线入口。
+             */
+            interrupts = <65 1>, <66 1>, <67 1>, <68 1>, <69 1>, <70 1>;
+            interrupt-names = "resp", "rx", "tx", "rcv", "ibi", "eei";
+
+            /* 
+             * 时钟配置：
+             * PCLK (pclka) 负责寄存器访问。
+             * MSTPB 4 对应 R7FA6E2BB.h 中的 PSARB4，用于解除模块停止。
+             */
+            clocks = <&pclka MSTPB 4>, <&i3cclk 0 0>;
+            clock-names = "pclk", "tclk";
+
+            /* 
+             * 总线频率设置
+             * i2c-scl-hz 设为 400kHz。
+             * i3c-scl-hz 设为 12.5MHz (I3C 标准速度)，如果信号不稳定可降至 4MHz。
+             */
+            i2c-scl-hz = <400000>;
+            i3c-scl-hz = <12500000>;
+
+            /* 控制器在总线上的动态地址 (通常设为 0x0A) */
+            primary-controller-da = <0x0A>;
+
+            /* 挂载传统 I2C 设备 APDS-9930 */
+            apds9930: apds9930@39 {
+                compatible = "i2c-device";
+                
+                /* 
+                 * reg 格式：<静态地址 0 LVR>
+                 * LVR (Legacy Virtual Register) 0x00 表示该 I2C 设备
+                 * 不支持 I3C 特性，仅作为传统 I2C 运行。
+                 */
+                reg = <0x39 0 0x00>; 
+                status = "okay";
+            };
+        };
+    };
+};
+
+/* 
+ * I3C 协议时钟源分频配置 
+ * 系统 PLL 假设为 200MHz，div 2 产生 100MHz 给 I3C 模块。
+ */
+&i3cclk {
+    clocks = <&pll>;
+    div = <2>;
+    status = "okay";
+};
+
+/* 启用必要的端口 */
+&ioport1 { status = "okay"; };
+&ioport2 { status = "okay"; };
+&ioport3 { status = "okay"; };
+
+&pinctrl {
+    /* SPI 引脚配置保持不变 */
+    spi0_custom: spi0_custom {
+        group1 {
+            psels = <RA_PSEL(RA_PSEL_SPI, 1, 9)>, 
+                    <RA_PSEL(RA_PSEL_SPI, 1, 11)>;
+            drive-strength = "high";
+        };
+    };
+
+    /* 
+     * I3C 引脚配置
+     * RA6E2 P100 为 SCL, P101 为 SDA
+     */
+    i3c0_default: i3c0_default {
+        group1 {
+            psels = <RA_PSEL(RA_PSEL_I3C, 1, 0)>, /* I3C_SCL on P100 */
+                    <RA_PSEL(RA_PSEL_I3C, 1, 1)>; /* I3C_SDA on P101 */
+            /* I3C 高频切换需要高驱动能力 */
+            drive-strength = "high";
+            /* I3C Open-Drain 阶段必须有上拉 */
+            bias-pull-up; 
+        };
+    };
+};
+
+/* SPI 屏幕配置保持不变 */
+&spi0 {
+    status = "okay";
+    pinctrl-0 = <&spi0_custom>;
+    pinctrl-names = "default";
+    cs-gpios = <&ioport3 1 GPIO_ACTIVE_LOW>;
+    
+    ssd1306_spi: ssd1306@0 {
+        compatible = "solomon,ssd1306fb";
+        reg = <0>;
+        spi-max-frequency = <4000000>;
+        width = <128>;
+        height = <64>;
+        segment-offset = <0>;
+        page-offset = <0>;
+        display-offset = <0>;
+        multiplex-ratio = <63>;
+        segment-remap;
+        com-invdir;
+        prechargep = <0x22>;
+        data-cmd-gpios = <&ioport1 10 GPIO_ACTIVE_HIGH>;
+        reset-gpios = <&ioport2 8 GPIO_ACTIVE_LOW>;
+    };
+};

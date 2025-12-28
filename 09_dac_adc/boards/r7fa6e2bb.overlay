@@ -1,0 +1,102 @@
+
+#include <zephyr/dt-bindings/gpio/gpio.h>
+
+/* 注意：必须使用 ra-pinctrl.h */
+#include <zephyr/dt-bindings/pinctrl/renesas/pinctrl-ra.h>
+
+
+
+/ {
+	chosen {
+		zephyr,display = &ssd1306_spi;
+	};
+};
+
+/* 强制开启 IO 口 */
+&ioport1 { status = "okay"; };
+&ioport2 { status = "okay"; };
+&ioport3 { status = "okay"; };
+
+/* 
+ * [重要] 定义一个新的 Pin 组，只包含 MOSI(P109) 和 SCK(P111)
+ * 绝对不要包含 P109，因为我们要用它做 GPIO (D/C)
+ */
+&pinctrl {
+	spi0_new_custom: spi0_new_custom {
+		group1 {
+						/* MISO MOSI RSPCK SSL */
+            psels = <RA_PSEL(RA_PSEL_SPI, 1, 9)>,				 
+				<RA_PSEL(RA_PSEL_SPI, 1, 11)>;				 
+			drive-strength = "high";
+		};
+	};
+ 
+
+	/* 
+	 * [修改点 1] ADC0 配置为 AN011 
+	 * 根据表格 Row 54: AN011 对应 P013
+	 */
+	adc0_default: adc0_default {
+		group1 {
+			psels = <RA_PSEL(RA_PSEL_ADC, 0, 13)>; 
+			renesas,analog-enable;
+		};
+	};
+
+	/* 
+	 * [修改点 2] DAC0 配置 (DA0)
+	 * 根据表格 Row 53: DA0 对应 P014
+	 * 注意：P000 (AN000) 只能做输入，不能做 DAC 输出
+	 */
+	dac0_default: dac0_default {
+		group1 {
+			psels = <RA_PSEL(RA_PSEL_DAC, 0, 14)>;
+			renesas,analog-enable;
+		};
+	};
+};
+
+/* 覆盖 spi0 节点 */
+&spi0 {
+	status = "okay";
+	
+	/* 使用我们新定义的引脚配置，替换掉包含 P109 的默认配置 */
+	pinctrl-0 = <&spi0_new_custom>;
+	pinctrl-names = "default";
+	
+	cs-gpios = <&ioport3 1 GPIO_ACTIVE_LOW>;
+
+	ssd1306_spi: ssd1306@0 {
+		compatible = "solomon,ssd1306fb";
+		reg = <0>;
+		spi-max-frequency = <100000>; /* 先降频测试 */
+		width = <128>;
+		height = <64>;
+		segment-offset = <0>;
+		page-offset = <0>;
+		display-offset = <0>;
+		multiplex-ratio = <63>;
+		segment-remap;
+		com-invdir;
+		prechargep = <0x22>;
+		
+		data-cmd-gpios = <&ioport1 10 GPIO_ACTIVE_HIGH>;
+		reset-gpios = <&ioport2 8 GPIO_ACTIVE_LOW>;
+	};
+};
+
+/* 启用 ADC */
+&adc0 {
+	status = "okay";
+	pinctrl-0 = <&adc0_default>;
+	pinctrl-names = "default";
+};
+
+/* [修改点 3] 启用 DAC */
+&dac0 {
+	status = "okay";
+	pinctrl-0 = <&dac0_default>;
+	pinctrl-names = "default";
+};
+
+ 

@@ -1,0 +1,127 @@
+/*
+ * 硬件连接配置:
+ * SSD1306 (SPI): SCK=P111, MOSI=P109, D/C=P110, CS=P301, RES=P208
+ * AHT20   (I2C): SDA=P411, SCL=P410 (通过 SCI0)
+ * 外部硬件: I2C 总线上已焊接外部上拉电阻，故禁用内部上拉。
+ */
+
+#include <zephyr/dt-bindings/gpio/gpio.h>
+#include <zephyr/dt-bindings/pinctrl/renesas/pinctrl-ra.h>
+
+/ {
+	chosen {
+		zephyr,display = &ssd1306_spi;
+		/* 必须移除 Console，防止它占用 SCI0 资源 */
+		/delete-property/ zephyr,console;
+		/delete-property/ zephyr,shell-uart;
+	};
+};
+
+/* 强制开启 IO Port 控制器 */
+&ioport1 { status = "okay"; };
+&ioport2 { status = "okay"; };
+&ioport3 { status = "okay"; };
+&ioport4 { status = "okay"; };
+
+/* 
+ * 禁用 UART0。
+ * 这里的 uart0 别名通常指向 &sci0。
+ * 必须禁用它，否则 UART 驱动和 I2C 驱动会同时争抢 SCI0 硬件。
+ */
+&uart0 {
+	status = "disabled";
+};
+
+&pinctrl {
+	spi0_new_custom: spi0_new_custom {
+		group1 {
+			psels = <RA_PSEL(RA_PSEL_SPI, 1, 9)>,
+				    <RA_PSEL(RA_PSEL_SPI, 1, 11)>;
+			drive-strength = "high";
+		};
+	};
+
+	/* SCI0 I2C 引脚配置 */
+	   /* SCI0 I2C 引脚配置 */
+    sci0_i2c_custom: sci0_i2c_custom {
+        
+        /* 
+         * 第一组：SDA 数据线 (P411)
+         * 配置：开漏输出 (Open-Drain) + 内部上拉
+         * 原因：双向通信必须开漏，防止短路。
+         */
+        group_sda {
+            psels = <RA_PSEL(RA_PSEL_SCI_0, 4, 11)>;
+            drive-strength = "medium";
+            bias-pull-up;      /* 开启内部上拉辅助外部 10k */
+            drive-open-drain;  /* 关键：只给 SDA 设开漏 */
+        };
+
+        /* 
+         * 第二组：SCL 时钟线 (P410)
+         * 配置：推挽输出 (Push-Pull, 默认)
+         * 原因：利用 MCU 强驱动能力拉高时钟，解决 10k 电阻导致的波形变形成问题。
+         */
+        group_scl {
+            psels = <RA_PSEL(RA_PSEL_SCI_0, 4, 10)>;
+            drive-strength = "medium";
+            /* 注意：这里不写 drive-open-drain，这就意味着它是推挽输出 */
+        };
+    };
+};
+
+/* 
+ * 父节点配置 (&sci0)
+ * 根据驱动源码：PINCTRL_DT_DEFINE(DT_INST_PARENT(index));
+ * 引脚定义必须挂在父节点上！
+ */
+&sci0 {
+	status = "okay";
+	pinctrl-0 = <&sci0_i2c_custom>;
+	pinctrl-names = "default";
+
+	/* 定义 I2C 逻辑子节点 */
+	sci0_i2c: i2c {
+		/* 必须匹配驱动中的 DT_DRV_COMPAT */
+		compatible = "renesas,ra-i2c-sci";
+		status = "okay";
+		
+		channel = <0>;
+		/* 增加一点延时以保证信号质量，单位 ns */
+		sda-output-delay = <900>; 
+		clock-frequency = <100000>;
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		/* AHT20 传感器节点 */
+		aht20: dht20@38 {
+			compatible = "aosong,dht20";
+			reg = <0x38>; 
+		};
+	};
+};
+
+/* SPI 屏幕配置保持不变 */
+&spi0 {
+	status = "okay";
+	pinctrl-0 = <&spi0_new_custom>;
+	pinctrl-names = "default";
+	cs-gpios = <&ioport3 1 GPIO_ACTIVE_LOW>;
+
+	ssd1306_spi: ssd1306@0 {
+		compatible = "solomon,ssd1306fb";
+		reg = <0>;
+		spi-max-frequency = <4000000>;
+		width = <128>;
+		height = <64>;
+		segment-offset = <0>;
+		page-offset = <0>;
+		display-offset = <0>;
+		multiplex-ratio = <63>;
+		segment-remap;
+		com-invdir;
+		prechargep = <0x22>;
+		data-cmd-gpios = <&ioport1 10 GPIO_ACTIVE_HIGH>;
+		reset-gpios = <&ioport2 8 GPIO_ACTIVE_LOW>;
+	};
+};

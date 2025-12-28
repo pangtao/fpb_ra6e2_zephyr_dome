@@ -1,0 +1,82 @@
+/* 
+ * 必须包含 pinctrl-ra.h 以使用 RA_PSEL 宏 
+ * 请将此文件保存为 app.overlay
+ */
+#include <zephyr/dt-bindings/pinctrl/renesas/pinctrl-ra.h>
+
+/ {
+	chosen {
+		zephyr,display = &ssd1306_spi;
+	};
+};
+
+/* 强制开启 IO 口 */
+&ioport1 { status = "okay"; };
+&ioport2 { status = "okay"; };
+&ioport3 { status = "okay"; };
+
+&pinctrl {
+	/* ADC -> P013 (AN011) */
+	adc0_custom: adc0_custom {
+		group1 {
+			psels = <RA_PSEL(RA_PSEL_ADC, 0, 13)>;
+			renesas,analog-enable;
+		};
+	};
+	/* DAC -> P014 (DA0) */
+	dac0_custom: dac0_custom {
+		group1 {
+			psels = <RA_PSEL(RA_PSEL_DAC, 0, 14)>;
+			renesas,analog-enable;
+		};
+	};
+	/* SPI OLED 引脚配置 (根据您的实际接线修改) */
+	spi0_oled_custom: spi0_oled_custom {
+		group1 {
+			psels = <RA_PSEL(RA_PSEL_SPI, 1, 9)>,  /* MOSI */
+				<RA_PSEL(RA_PSEL_SPI, 1, 11)>; /* SCK */
+			drive-strength = "high";
+		};
+	};
+};
+
+&adc0 {
+	status = "okay";
+	pinctrl-0 = <&adc0_custom>;
+	pinctrl-names = "default";
+};
+
+&dac0 {
+	status = "okay";
+	pinctrl-0 = <&dac0_custom>;
+	pinctrl-names = "default";
+};
+
+/* 覆盖 spi0 节点 */
+&spi0 {
+	status = "okay";
+	
+	/* 使用我们新定义的引脚配置，替换掉包含 P109 的默认配置 */
+	pinctrl-0 = <&spi0_oled_custom>;
+	pinctrl-names = "default";
+	
+	cs-gpios = <&ioport3 1 GPIO_ACTIVE_LOW>;
+
+	ssd1306_spi: ssd1306@0 {
+		compatible = "solomon,ssd1306fb";
+		reg = <0>;
+		spi-max-frequency = <1000000>; /* 先降频测试 */
+		width = <128>;
+		height = <64>;
+		segment-offset = <0>;
+		page-offset = <0>;
+		display-offset = <0>;
+		multiplex-ratio = <63>;
+		segment-remap;
+		com-invdir;
+		prechargep = <0x22>;
+		
+		data-cmd-gpios = <&ioport1 10 GPIO_ACTIVE_HIGH>;
+		reset-gpios = <&ioport2 8 GPIO_ACTIVE_LOW>;
+	};
+};
