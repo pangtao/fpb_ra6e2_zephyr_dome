@@ -1,0 +1,16 @@
+sample:
+  name: Flash Configuration Storage Test
+  description: >
+    Test configuration parameter persistence using Zephyr Settings + NVS
+    on RA6E2 data flash (flash1). Code flash is incompatible with NVS
+    due to write_block_size=128 exceeding NVS_BLOCK_SIZE=32.
+tests:
+  test:
+    build_only: true
+    platform_allow: fpb_ra6e2
+    extra_args: DTC_OVERLAY_FILE=app/12_flash_test/boards/r7fa6e2bb.overlay
+    tags:
+      - settings
+      - nvs
+      - flash
+      - shell

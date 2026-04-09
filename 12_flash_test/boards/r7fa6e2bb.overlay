@@ -1,0 +1,30 @@
+/*
+ * Flash Storage Partition Overlay for FPB_RA6E2
+ * Copyright (c) 2025
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Uses data flash (flash1) for NVS settings storage.
+ * Code flash write_block_size=128 exceeds NVS_BLOCK_SIZE=32,
+ * so data flash (write_block_size=4) must be used instead.
+ */
+
+/delete-node/ &storage_partition;
+
+&flash1 {
+	partitions {
+		compatible = "fixed-partitions";
+		#address-cells = <1>;
+		#size-cells = <1>;
+
+		storage_partition: partition@0 {
+			label = "storage";
+			reg = <0x0 DT_SIZE_K(4)>;
+		};
+	};
+};
+
+/ {
+	chosen {
+		zephyr,settings-partition = &storage_partition;
+	};
+};
